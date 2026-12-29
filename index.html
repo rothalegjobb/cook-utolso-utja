@@ -84,11 +84,16 @@ const now=()=>performance.now();
 let T0=null,mx=0,my=0,last=0,cost=0,raf=0,idle=0,shapes=[],borders,after,before,pass,legs;
 const zoom=d3.zoom().on('zoom',e=>{T=e.transform;raf=raf||requestAnimationFrame(frm)}).on('end',()=>{clearTimeout(idle);idle=setTimeout(render,60)});
 svg.call(zoom).on('dblclick.zoom',null);
-/* két részletességű alakzat: távolra ritkított, közelre teljes */
+/* A térkép 1000 egység széles és oldalirányban ismétlődik: ezek a látható másolatok sorszámai */
+const copies=(a,b)=>d3.range(Math.floor(a/1000),Math.floor(b/1000)+1);
+/* Két részletességű alakzat: távolra ritkított (lite), közelre teljes (full). f: kitöltés, s: partvonal, e: a térkép szélén futó vágás, ami nem partvonal */
 function shape(geo){
- const full=new Path2D(),lite=new Path2D();let x=0,y=0,x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;const b=(X,Y)=>{x0=Math.min(x0,X);x1=Math.max(x1,X);y0=Math.min(y0,Y);y1=Math.max(y1,Y)};
- d3.geoPath(P,{beginPath(){},arc(){},closePath(){full.closePath();lite.closePath()},moveTo(X,Y){full.moveTo(X,Y);lite.moveTo(X,Y);x=X;y=Y;b(X,Y)},lineTo(X,Y){full.lineTo(X,Y);b(X,Y);if(Math.abs(X-x)+Math.abs(Y-y)>.6){lite.lineTo(X,Y);x=X;y=Y}}})(geo);
- return{full,lite,b:[x0,y0,x1,y1]}}
+ const mk=min=>{const o={f:new Path2D(),s:new Path2D(),e:new Path2D()};let x,y,X0,Y0;
+  const side=v=>v<.01?1:v>999.99?2:0,to=(X,Y)=>{const g=side(X)&&side(X)==side(x);o.f.lineTo(X,Y);if(g){o.e.moveTo(x,y);o.e.lineTo(X,Y);o.s.moveTo(X,Y)}else o.s.lineTo(X,Y);x=X;y=Y};
+  return{o,move(X,Y){o.f.moveTo(X,Y);o.s.moveTo(X,Y);x=X0=X;y=Y0=Y},line(X,Y){if(Math.abs(X-x)+Math.abs(Y-y)>min||side(X)!=side(x))to(X,Y)},close(){to(X0,Y0);o.f.closePath()}}};
+ const A=mk(0),B=mk(.6);let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;const b=(X,Y)=>{x0=Math.min(x0,X);x1=Math.max(x1,X);y0=Math.min(y0,Y);y1=Math.max(y1,Y)};
+ d3.geoPath(P,{beginPath(){},arc(){},closePath(){A.close();B.close()},moveTo(X,Y){A.move(X,Y);B.move(X,Y);b(X,Y)},lineTo(X,Y){A.line(X,Y);B.line(X,Y);b(X,Y)}})(geo);
+ return{full:A.o,lite:B.o,b:[x0,y0,x1,y1]}}
 function build(){
  after=new Path2D(crv(pts.slice(cut)));before=new Path2D(crv(pts.slice(0,cut+1)));
  const np=NW.map(c=>P(c)),stop=new Set(S.map(s=>s.p));pass=new Path2D(crv(np));
@@ -106,12 +111,12 @@ function cutLegs(a,end,c){
   p=q.slice(-2);if(end(a[i+1],i+1))close()});
  close();return out}
 /* haladási irány: állandó méretű nyílhegyek, szakaszonként legalább egy, ha elfér */
-function arrows(dpr,v,col){
+function arrows(dpr,v,col,ns){
  const k=T.k;ctx.lineJoin='round';
  for(const{c,l,n}of legs){const px=n*k;if(px<30)continue;const m=Math.max(1,Math.round(px/95));let j=1;ctx.fillStyle=c=='nw'?'#ffc400':col(c);ctx.strokeStyle=c=='nw'?'#3a2c00':col('--land');ctx.lineWidth=c=='nw'?1.4:1.2;
-  for(let i=0;i<m;i++){const s=(i+.5)/m*n;while(j<l.length-1&&l[j][2]<s)j++;const a=l[j-1],b=l[j],t=(s-a[2])/(b[2]-a[2]||1),x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t;
-   if(x<v[0]||x>v[2]||y<v[1]||y>v[3])continue;
-   ctx.setTransform(dpr,0,0,dpr,dpr*(x*k+T.x+mx),dpr*(y*k+T.y+my));ctx.rotate(Math.atan2(b[1]-a[1],b[0]-a[0]));ctx.beginPath();ctx.moveTo(8,0);ctx.lineTo(-6,-6);ctx.lineTo(-3,0);ctx.lineTo(-6,6);ctx.closePath();ctx.stroke();ctx.fill()}}}
+  for(let i=0;i<m;i++){const s=(i+.5)/m*n;while(j<l.length-1&&l[j][2]<s)j++;const a=l[j-1],b=l[j],t=(s-a[2])/(b[2]-a[2]||1),y=a[1]+(b[1]-a[1])*t;
+   for(const w of ns){const x=a[0]+(b[0]-a[0])*t+w*1000;if(x<v[0]||x>v[2]||y<v[1]||y>v[3])continue;
+   ctx.setTransform(dpr,0,0,dpr,dpr*(x*k+T.x+mx),dpr*(y*k+T.y+my));ctx.rotate(Math.atan2(b[1]-a[1],b[0]-a[0]));ctx.beginPath();ctx.moveTo(8,0);ctx.lineTo(-6,-6);ctx.lineTo(-3,0);ctx.lineTo(-6,6);ctx.closePath();ctx.stroke();ctx.fill()}}}}
 const POL=66.56,lonAt=x=>(x-500)*.36+145,latAt=y=>P.invert([500,y])[1],yAt=l=>P([145,l])[1];
 /* a rács a nagyítással sűrűsödik, hogy a vonalak közt legalább kb. 45 képpont legyen */
 const step=()=>[.25,.5,1,2,5,10,15].find(s=>s*T.k/.36>45)||30;
@@ -119,7 +124,7 @@ const step=()=>[.25,.5,1,2,5,10,15].find(s=>s*T.k/.36>45)||30;
 const deg=svg.insert('g',()=>top.node()).attr('pointer-events','none').attr('font-size',12);
 function degrees(){
  const s=step(),z=s*T.k/.36<66?2*s:s,m=old?14:6,n=l=>String(+Math.abs(l).toFixed(2)).replace('.',','),a=[],E=old?['N','S','E','W']:['É','D','K','Ny'];
- for(let l=Math.ceil(lonAt(T.invertX(0))/z)*z;l<=lonAt(T.invertX(W));l+=z){const x=T.applyX(500+(l-145)/.36),g=l>180?l-360:l<-180?l+360:l;if(x>58&&x<W-24)a.push([x,m+11,'middle',n(g)+'°'+(g%180?' '+E[g>0?2:3]:'')])}
+ for(let l=Math.ceil(lonAt(T.invertX(0))/z)*z;l<=lonAt(T.invertX(W));l+=z){const x=T.applyX(500+(l-145)/.36),g=((l+180)%360+360)%360-180;if(x>58&&x<W-24)a.push([x,m+11,'middle',n(g)+'°'+(g%180?' '+E[g>0?2:3]:'')])}
  for(let l=Math.ceil(Math.max(-85,latAt(T.invertY(H)))/s)*s;l<=Math.min(85,latAt(T.invertY(0)));l+=s){const y=T.applyY(yAt(l));if(y>m+30&&y<H-m-4)a.push([m,y+4,'start',n(l)+'°'+(l?' '+E[l>0?0:1]:'')])}
  for(const[l,t]of[[POL,old?'Arctic Circle':'Északi sarkkör'],[-POL,old?'Antarctic Circle':'Déli sarkkör']]){const y=T.applyY(yAt(l));if(y>m+30&&y<H-m-4)a.push([m+44,y-5,'start',t+' '+n(l)+'°',1])}
  deg.selectAll('text').data(a).join('text').attr('x',d=>d[0].toFixed(1)).attr('y',d=>d[1].toFixed(1)).attr('text-anchor',d=>d[2]).attr('font-style',d=>d[4]?'italic':null).attr('fill',d=>d[4]?'var(--ink)':'var(--soft)').attr('stroke','var(--sea)').attr('stroke-width',3).text(d=>d[3])}
@@ -129,7 +134,7 @@ function paint(){
  mx=Math.round(W*.35);my=Math.round(H*.35);const w=W+2*mx,h=H+2*my,dpr=Math.min(devicePixelRatio||1,2,Math.sqrt(5e6/(w*h))),cw=Math.round(w*dpr),ch=Math.round(h*dpr);
  if(cv.width!=cw||cv.height!=ch){cv.width=cw;cv.height=ch;cv.style.cssText=`width:${w}px;height:${h}px;left:${-mx}px;top:${-my}px`}
  const cs=getComputedStyle(document.body),col=n=>cs.getPropertyValue(n).trim(),sea=col('--sea'),land=col('--land'),line=col('--line'),k=T.k,rel=k/(W/1000);
- const v=[(-mx-T.x)/k,(-my-T.y)/k,(W+mx-T.x)/k,(H+my-T.y)/k],vis=b=>b[0]<v[2]+14/k&&b[2]>v[0]-14/k&&b[1]<v[3]+14/k&&b[3]>v[1]-14/k;
+ const v=[(-mx-T.x)/k,(-my-T.y)/k,(W+mx-T.x)/k,(H+my-T.y)/k],ns=copies(v[0]-14/k,v[2]+14/k),off=n=>ctx.setTransform(dpr*k,0,0,dpr*k,dpr*(T.x+mx+n*1000*k),dpr*(T.y+my)),each=f=>{for(const n of ns){off(n);f(n)}off(0)},vis=(b,n)=>b[0]+n*1000<v[2]+14/k&&b[2]+n*1000>v[0]-14/k&&b[1]<v[3]+14/k&&b[3]>v[1]-14/k;
  ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle=sea;ctx.fillRect(0,0,cw,ch);ctx.setTransform(dpr*k,0,0,dpr*k,dpr*(T.x+mx),dpr*(T.y+my));ctx.lineJoin='round';
  const st=(q,c,w)=>{ctx.strokeStyle=c;ctx.lineWidth=w/k;ctx.stroke(q)};
  /* fokhálózat és a két sarkkör, a szárazföld fölött */
@@ -138,19 +143,23 @@ function paint(){
   for(let l=Math.ceil(Math.max(-85,latAt(v[3]))/s)*s;l<=Math.min(85,latAt(v[1]));l+=s){const y=yAt(l);q.moveTo(v[0],y);q.lineTo(v[2],y)}
   for(const l of[POL,-POL]){c.moveTo(v[0],yAt(l));c.lineTo(v[2],yAt(l))}
   st(q,col('--gl'),.9);ctx.setLineDash([10/k,6/k]);st(c,col('--gl'),2.2);ctx.setLineDash([])};
- const lands=qs=>{if(old)for(const[w,c]of rings)for(const q of qs)st(q,c,w);ctx.fillStyle=land;for(const q of qs)ctx.fill(q);for(const q of qs)st(q,line,old?1.2:.8)};
- lands(shapes.filter(s=>!(old&&s.ant)&&vis(s.b)).map(s=>rel<2.5?s.lite:s.full));
- if(!old&&borders)st(rel<2.5?borders.lite:borders.full,line,.7);
- if(detail&&rel>7)for(const r of detail)if(vis(r.b)){const[x,y,X,Y]=r.b,e=(X-x)*.004;r.q=r.q||new Path2D(r.d);ctx.save();ctx.beginPath();ctx.rect(x+e,y+e,X-x-2*e,Y-y-2*e);ctx.clip();ctx.fillStyle=sea;ctx.fillRect(x,y,X-x,Y-y);lands([r.q]);ctx.restore()}
- gr();st(pass,'#3a2c00',6.4);st(pass,'#ffc400',4);
- ctx.setLineDash([7/k,4/k]);st(after,col('--after'),2.2);ctx.setLineDash([]);st(before,col('--go'),2.4);
- if(old)rose(dpr);arrows(dpr,v,col);
+ const lands=qs=>{if(old)for(const[w,c]of rings)for(const q of qs)st(q.s,c,w);ctx.fillStyle=land;for(const q of qs)ctx.fill(q.f);for(const q of qs)st(q.s,line,old?1.2:.8)};
+ const lod=rel<2.5?'lite':'full',seen=new Map(ns.map(n=>[n,shapes.filter(s=>!(old&&s.ant)&&vis(s.b,n)).map(s=>s[lod])]));
+ /* rétegenként rajzol minden másolatot, hogy az illesztésnél se takarják egymást */
+ if(old)for(const[w,c]of rings)each(n=>{for(const q of seen.get(n))st(q.s,c,w)});
+ each(n=>{ctx.fillStyle=land;for(const q of seen.get(n))ctx.fill(q.f)});each(n=>{for(const q of seen.get(n))st(q.e,land,1.6)});
+ each(n=>{for(const q of seen.get(n))st(q.s,line,old?1.2:.8)});
+ if(!old&&borders)each(()=>st(borders[lod].s,line,.7));
+ if(detail&&rel>7)each(n=>{for(const r of detail)if(vis(r.b,n)){const[x,y,X,Y]=r.b,e=(X-x)*.004;r.q=r.q||new Path2D(r.d);ctx.save();ctx.beginPath();ctx.rect(x+e,y+e,X-x-2*e,Y-y-2*e);ctx.clip();ctx.fillStyle=sea;ctx.fillRect(x,y,X-x,Y-y);lands([{f:r.q,s:r.q}]);ctx.restore()}});
+ gr();each(()=>{st(pass,'#3a2c00',6.4);st(pass,'#ffc400',4);
+ ctx.setLineDash([7/k,4/k]);st(after,col('--after'),2.2);ctx.setLineDash([]);st(before,col('--go'),2.4)});
+ if(old)for(const n of copies(v[0]-300,v[2]+1300))rose(dpr,n-1);arrows(dpr,v,col,ns);
  T0=T}
-function rose(dpr){
- const[x,y]=T.apply(P([-112,-33])),R=Math.max(26,Math.min(62,W*.055)),ink='#5b3d1e';
- ctx.setTransform(dpr,0,0,dpr,dpr*(x+mx),dpr*(y+my));ctx.strokeStyle=ink;ctx.lineWidth=.5;
+function rose(dpr,n){
+ const c=P([-112,-33]),[x,y]=T.apply([c[0]+n*1000,c[1]]),half=500*T.k,R=Math.max(26,Math.min(62,W*.055)),ink='#5b3d1e';
+ ctx.setTransform(dpr,0,0,dpr,dpr*(x+mx),dpr*(y+my));ctx.strokeStyle=ink;ctx.lineWidth=.5;ctx.save();ctx.beginPath();ctx.rect(-half,-1e4,2*half,2e4);ctx.clip();
  for(let a=0;a<32;a++){const r=a*Math.PI/16;ctx.globalAlpha=a%4?.16:.34;ctx.beginPath();ctx.moveTo(R*Math.cos(r),R*Math.sin(r));ctx.lineTo(6000*Math.cos(r),6000*Math.sin(r));ctx.stroke()}
- ctx.globalAlpha=1;ctx.beginPath();ctx.arc(0,0,R,0,7);ctx.fillStyle='#eddcb2';ctx.fill();ctx.lineWidth=1;ctx.stroke();ctx.beginPath();ctx.arc(0,0,R*.86,0,7);ctx.lineWidth=.6;ctx.stroke();
+ ctx.restore();ctx.globalAlpha=1;ctx.beginPath();ctx.arc(0,0,R,0,7);ctx.fillStyle='#eddcb2';ctx.fill();ctx.lineWidth=1;ctx.stroke();ctx.beginPath();ctx.arc(0,0,R*.86,0,7);ctx.lineWidth=.6;ctx.stroke();
  const tri=(b,l,f,s)=>{ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(b,-Math.abs(b));ctx.lineTo(0,-R*l);ctx.closePath();ctx.fillStyle=f;ctx.fill();if(s){ctx.strokeStyle='#33210f';ctx.stroke()}};
  for(const[o,l]of[[22.5,.6],[45,.72],[0,1]])for(let a=o;a<360+o;a+=o==22.5?45:90){ctx.save();ctx.rotate(a*Math.PI/180);tri(-R*.17,l,o?'#33210f':'#a3231a');tri(R*.17,l,'#f7ecd0',1);ctx.restore()}
  ctx.translate(0,-R-3);ctx.fillStyle='#33210f';ctx.fill(new Path2D('M0 -16C5 -10 3 -5 0 0C-3 -5 -5 -10 0 -16M-2 -3C-9 -4 -10 -11 -6 -11C-4 -10 -4 -6 -2 -3M2 -3C9 -4 10 -11 6 -11C4 -10 4 -6 2 -3'))}
@@ -179,21 +188,21 @@ function marks(){
  const rel=T.k/(W/1000);const used=[],hit=r=>used.some(u=>r[0]<u[2]&&r[2]>u[0]&&r[1]<u[3]&&r[3]>u[1]),inV=(x,y)=>x>12&&x<W-12&&y>12&&y<H-12;
  const small=W<600,at=p=>top.append('g').datum(p).attr('transform',`translate(${T.apply(p)})`),txt=(p,x,y,t,z,o)=>at(p).append('text').attr('x',x).attr('y',y).attr('font-size',z).attr('fill',o.c||'var(--ink)').attr('stroke',o.h||'var(--land)').attr('stroke-width',o.sw??3).attr('text-anchor',o.a||'middle').attr('font-style',o.i?'italic':null).attr('font-weight',o.b||null).text(t);
  /* jelölők: a kijelölt előre, aztán megállók, végül a csak látott pontok */
- const ord=[...spots].sort((a,b)=>(b.includes(cur)-a.includes(cur))||(b.some(s=>s.big)-a.some(s=>s.big))||(b.some(s=>s.n)-a.some(s=>s.n))||a[0].i-b[0].i),show=[];
- for(const q of ord){const[x,y]=T.apply(q[0].p);if(!inV(x,y))continue;const k=q.find(s=>s.t=='k')||q.find(s=>s.n),sel=q.includes(cur);if(rel<5&&!sel&&q.every(s=>s.t=='h'))continue;const r=k?(sel?13:small?9:10):4.5,box=[x-r,y-r,x+r,y+r];
-  const m=k&&hit(box);if(m){show.push({q,x,y,r:3,dot:1,k});continue}
-  if(!k&&hit(box)&&!sel)continue;used.push(box);show.push({q,x,y,r,k,sel})}
+ const cps=copies(T.invertX(0),T.invertX(W)),ord=[...spots].sort((a,b)=>(b.includes(cur)-a.includes(cur))||(b.some(s=>s.big)-a.some(s=>s.big))||(b.some(s=>s.n)-a.some(s=>s.n))||a[0].i-b[0].i),show=[];
+ for(const q of ord)for(const w of cps){const p=[q[0].p[0]+w*1000,q[0].p[1]],[x,y]=T.apply(p);if(!inV(x,y))continue;const k=q.find(s=>s.t=='k')||q.find(s=>s.n),sel=q.includes(cur);if(rel<5&&!sel&&q.every(s=>s.t=='h'))continue;const r=k?(sel?13:small?9:10):4.5,box=[x-r,y-r,x+r,y+r];
+  const m=k&&hit(box);if(m){show.push({q,p,x,y,r:3,dot:1,k});continue}
+  if(!k&&hit(box)&&!sel)continue;used.push(box);show.push({q,p,x,y,r,k,sel})}
  for(const o of show.filter(o=>!o.dot)){const s=o.sel?cur:o.k||o.q[0],t=old?s.o:s.m.replace(/ \(visszatérés\)/,''),z=o.sel?16:old?14.5:13,w=t.length*z*(old?.46:.55),d=o.r+4;
   if(!o.sel&&rel<(o.k?2.2:3.2)&&!s.big)continue;
-  for(const[a,x,y]of[['start',o.x+d,o.y+4],['end',o.x-d,o.y+4],['middle',o.x,o.y-d-2],['middle',o.x,o.y+d+11]]){const x0=a=='start'?x:a=='end'?x-w:x-w/2,b=[x0-2,y-z,x0+w+2,y+4];if(x0<12||x0+w>W-12||hit(b))continue;used.push(b);o.l=[o.q[0].p,x-o.x,y-o.y,t,z,{a,h:old?'#eddcb2':'var(--sea)',sw:4,b:o.sel&&!old?800:old?null:600}];break}}
- for(const[m,o,lo,la,z,k,sea]of L){const t=old?o:m;if(!t||rel<k)continue;const lp=P([lo,la]),[x,y]=T.apply(lp),f=z*(small&&!k?.72:1)*(old?1.12:1),w=t.length*f*.56,b=[x-w/2,y-f,x+w/2,y+4];if(b[0]<12||b[2]>W-12||!inV(x,y)||hit(b))continue;used.push(b);txt(lp,0,0,t,Math.max(11,f),{i:sea||old,b:sea==2&&!old?800:null,c:sea==2?'#3a2c00':'var(--soft)',h:sea==2?'#ffd54a':sea?'var(--sea)':'var(--land)',sw:sea==2?4:sea?3:2})}
- for(const o of show.sort((a,b)=>!!b.dot-!!a.dot||!!a.sel-!!b.sel)){const s=o.sel?cur:o.k||o.q[0],c=s.u?'var(--after)':'var(--go)',e=at(o.q[0].p).style('cursor','pointer').on('click',()=>pick(o.sel?o.q[(o.q.indexOf(cur)+1)%o.q.length]:s,0));
+  for(const[a,x,y]of[['start',o.x+d,o.y+4],['end',o.x-d,o.y+4],['middle',o.x,o.y-d-2],['middle',o.x,o.y+d+11]]){const x0=a=='start'?x:a=='end'?x-w:x-w/2,b=[x0-2,y-z,x0+w+2,y+4];if(x0<12||x0+w>W-12||hit(b))continue;used.push(b);o.l=[o.p,x-o.x,y-o.y,t,z,{a,h:old?'#eddcb2':'var(--sea)',sw:4,b:o.sel&&!old?800:old?null:600}];break}}
+ for(const[m,o,lo,la,z,k,sea]of L){const t=old?o:m;if(!t||rel<k)continue;for(const cp of cps){const l0=P([lo,la]),lp=[l0[0]+cp*1000,l0[1]],[x,y]=T.apply(lp),f=z*(small&&!k?.72:1)*(old?1.12:1),w=t.length*f*.56,b=[x-w/2,y-f,x+w/2,y+4];if(b[0]<12||b[2]>W-12||!inV(x,y)||hit(b))continue;used.push(b);txt(lp,0,0,t,Math.max(11,f),{i:sea||old,b:sea==2&&!old?800:null,c:sea==2?'#3a2c00':'var(--soft)',h:sea==2?'#ffd54a':sea?'var(--sea)':'var(--land)',sw:sea==2?4:sea?3:2})}}
+ for(const o of show.sort((a,b)=>!!b.dot-!!a.dot||!!a.sel-!!b.sel)){const s=o.sel?cur:o.k||o.q[0],c=s.u?'var(--after)':'var(--go)',e=at(o.p).style('cursor','pointer').on('click',()=>pick(o.sel?o.q[(o.q.indexOf(cur)+1)%o.q.length]:s,0));
   e.append('circle').attr('r',Math.max(14,o.r)).attr('fill','transparent');
   e.append('circle').attr('r',o.r).attr('fill',o.k?c:'var(--bg)').attr('stroke',o.k?'var(--on)':c).attr('stroke-width',o.sel?2.5:o.k?1.2:2);
   if(o.k&&!o.dot)e.append('text').attr('text-anchor','middle').attr('y',o.sel?5:4).attr('font-size',(o.sel?14:11.5)*(String(o.sel&&cur.n||o.k.n).length>2?.78:1)).attr('font-weight',old?null:800).attr('fill','var(--on)').text((o.sel&&cur.n||o.k.n));
   if(o.l)txt(...o.l)}
 }
-function go(lo,la,rel,ms=700){const[x,y]=P([lo,la]),k=rel*W/1000,t=d3.zoomIdentity.translate(W/2-x*k,H/2-y*k).scale(k);calm||!ms?svg.call(zoom.transform,t):svg.transition().duration(ms).call(zoom.transform,t)}
+function go(lo,la,rel,ms=700){const[x0,y]=P([lo,la]),x=x0+1000*Math.round((T.invertX(W/2)-x0)/1000),k=rel*W/1000,t=d3.zoomIdentity.translate(W/2-x*k,H/2-y*k).scale(k);calm||!ms?svg.call(zoom.transform,t):svg.transition().duration(ms).call(zoom.transform,t)}
 function info(){const s=cur,q=$('info');q.innerHTML='<b></b><i></i><p></p>';q.children[0].textContent=(s.n?s.n+'. ':'')+(old?s.o:s.m);q.children[1].textContent=s.d+' · '+(old?'ma: '+s.m:'korabeli nevén: '+s.o);q.children[2].textContent=s.x;
  document.querySelectorAll('#list button').forEach(b=>b.setAttribute('aria-current',+b.dataset.i==s.i))}
 /* a sűrű szigetvilágoknál közelebb megy */
@@ -209,7 +218,7 @@ $('list').onclick=e=>{const b=e.target.closest('button');if(b){pick(S[b.dataset.
 function mode(o){old=o;document.body.classList.toggle('old',o);$('b-mai').setAttribute('aria-pressed',!o);$('b-old').setAttribute('aria-pressed',o);list();info();if(W)render()}
 $('b-mai').onclick=()=>{location.hash='mai'};$('b-old').onclick=()=>{location.hash='korhu'};
 addEventListener('hashchange',()=>mode(location.hash=='#korhu'));
-const ro=new ResizeObserver(()=>{const w=$('map').clientWidth,h=$('map').clientHeight;if(w==W&&h==H)return;W=w;H=h;const k=W/1000;zoom.extent([[0,0],[W,H]]).scaleExtent([k,k*700]).translateExtent([[0,Math.min(0,400-H/k/2)],[1000,Math.max(790,400+H/k/2)]]);go(145,13,1,0)});
+const ro=new ResizeObserver(()=>{const w=$('map').clientWidth,h=$('map').clientHeight;if(w==W&&h==H)return;W=w;H=h;const k=W/1000;zoom.extent([[0,0],[W,H]]).scaleExtent([k,k*700]).translateExtent([[-Infinity,Math.min(0,400-H/k/2)],[Infinity,Math.max(790,400+H/k/2)]]);go(145,13,1,0)});
 mode(old);ro.observe($('map'));
 fetch('detail.json').then(r=>r.json()).then(d=>{detail=d;render()}).catch(()=>{});
 fetch('world.json').then(r=>r.json()).then(w=>{world=w;$('msg').remove();build();render()}).catch(()=>{$('msg').textContent='A partvonalak nem töltődtek be. Frissítsd az oldalt.'});
