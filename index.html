@@ -4,10 +4,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Overpass:wght@400;600;800&display=swap">
 <style>
-:root{color-scheme:light;--bg:#fbfbf2;--ink:#13242e;--soft:#48606c;--sea:#bfe3ee;--land:#fbfbf2;--line:#b0a58f;--go:#c30d6f;--after:#2b4fae;--on:#fff;--hair:rgba(72,96,108,.3);--f:Overpass,system-ui,sans-serif}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0d1c24;--ink:#e9f1f2;--soft:#a5bac2;--sea:#143443;--land:#2d4a50;--line:#58757a;--go:#ff62b3;--after:#8fb4ff;--on:#0d1c24}}
-:root[data-theme=dark]{color-scheme:dark;--bg:#0d1c24;--ink:#e9f1f2;--soft:#a5bac2;--sea:#143443;--land:#2d4a50;--line:#58757a;--go:#ff62b3;--after:#8fb4ff;--on:#0d1c24}
-body.old{color-scheme:light;--bg:#e6d2a3;--ink:#33210f;--soft:#5f4526;--sea:#eddcb2;--land:#e2c88f;--line:#5b3d1e;--go:#a3231a;--after:#2c4a5c;--on:#f7ecd0;--f:"IM Fell English",Georgia,serif}
+:root{color-scheme:light;--bg:#fbfbf2;--ink:#13242e;--soft:#48606c;--sea:#bfe3ee;--gl:rgba(255,255,255,.85);--land:#ebe5d3;--line:#b0a58f;--go:#c30d6f;--after:#2b4fae;--on:#fff;--hair:rgba(72,96,108,.3);--f:Overpass,system-ui,sans-serif}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0d1c24;--ink:#e9f1f2;--soft:#a5bac2;--sea:#143443;--gl:rgba(255,255,255,.24);--land:#2d4a50;--line:#58757a;--go:#ff62b3;--after:#8fb4ff;--on:#0d1c24}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0d1c24;--ink:#e9f1f2;--soft:#a5bac2;--sea:#143443;--gl:rgba(255,255,255,.24);--land:#2d4a50;--line:#58757a;--go:#ff62b3;--after:#8fb4ff;--on:#0d1c24}
+body.old{color-scheme:light;--bg:#e6d2a3;--ink:#33210f;--soft:#5f4526;--sea:#eddcb2;--gl:rgba(255,255,255,.6);--land:#e2c88f;--line:#5b3d1e;--go:#a3231a;--after:#2c4a5c;--on:#f7ecd0;--f:"IM Fell English",Georgia,serif}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 var(--f);overflow-x:clip}
 .w{max-width:1240px;margin:auto;padding:0 16px}
@@ -81,7 +81,7 @@ let old=location.hash=='#korhu',cur=S.find(s=>s.big),detail,dg,W=0,H=0,T=d3.zoom
 const frame=svg.append('g').attr('pointer-events','none'),top=svg.append('g'),cv=$('cv'),ctx=cv.getContext('2d');
 const now=()=>performance.now();
 /* A térképalap vászonra készül, a látható területnél nagyobb margóval. Mozgatáskor csak a kész kép csúszik (frm), a pontos rajz ritkán, illetve a mozdulat végén frissül (render). */
-let T0=null,mx=0,my=0,last=0,cost=0,raf=0,idle=0,shapes=[],borders,grat,after,before,pass,legs;
+let T0=null,mx=0,my=0,last=0,cost=0,raf=0,idle=0,shapes=[],borders,after,before,pass,legs;
 const zoom=d3.zoom().on('zoom',e=>{T=e.transform;raf=raf||requestAnimationFrame(frm)}).on('end',()=>{clearTimeout(idle);idle=setTimeout(render,60)});
 svg.call(zoom).on('dblclick.zoom',null);
 /* két részletességű alakzat: távolra ritkított, közelre teljes */
@@ -90,7 +90,7 @@ function shape(geo){
  d3.geoPath(P,{beginPath(){},arc(){},closePath(){full.closePath();lite.closePath()},moveTo(X,Y){full.moveTo(X,Y);lite.moveTo(X,Y);x=X;y=Y;b(X,Y)},lineTo(X,Y){full.lineTo(X,Y);b(X,Y);if(Math.abs(X-x)+Math.abs(Y-y)>.6){lite.lineTo(X,Y);x=X;y=Y}}})(geo);
  return{full,lite,b:[x0,y0,x1,y1]}}
 function build(){
- grat=new Path2D(path(d3.geoGraticule().step([10,10]).extent([[-180,-80],[180,80.1]])()));after=new Path2D(crv(pts.slice(cut)));before=new Path2D(crv(pts.slice(0,cut+1)));
+ after=new Path2D(crv(pts.slice(cut)));before=new Path2D(crv(pts.slice(0,cut+1)));
  const np=NW.map(c=>P(c)),stop=new Set(S.map(s=>s.p));pass=new Path2D(crv(np));
  legs=[...cutLegs(pts.slice(0,cut+1),p=>stop.has(p),'--go'),...cutLegs(pts.slice(cut),p=>stop.has(p),'--after'),...cutLegs(np,(p,i)=>i%12==0,'nw')];
  if(!world)return;
@@ -112,20 +112,37 @@ function arrows(dpr,v,col){
   for(let i=0;i<m;i++){const s=(i+.5)/m*n;while(j<l.length-1&&l[j][2]<s)j++;const a=l[j-1],b=l[j],t=(s-a[2])/(b[2]-a[2]||1),x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t;
    if(x<v[0]||x>v[2]||y<v[1]||y>v[3])continue;
    ctx.setTransform(dpr,0,0,dpr,dpr*(x*k+T.x+mx),dpr*(y*k+T.y+my));ctx.rotate(Math.atan2(b[1]-a[1],b[0]-a[0]));ctx.beginPath();ctx.moveTo(8,0);ctx.lineTo(-6,-6);ctx.lineTo(-3,0);ctx.lineTo(-6,6);ctx.closePath();ctx.stroke();ctx.fill()}}}
+const POL=66.56,lonAt=x=>(x-500)*.36+145,latAt=y=>P.invert([500,y])[1],yAt=l=>P([145,l])[1];
+/* a rács a nagyítással sűrűsödik, hogy a vonalak közt legalább kb. 45 képpont legyen */
+const step=()=>[.25,.5,1,2,5,10,15].find(s=>s*T.k/.36>45)||30;
+/* fokszámok a térkép szélén és a sarkkörök neve; mozgatás közben is a helyükön maradnak */
+const deg=svg.insert('g',()=>top.node()).attr('pointer-events','none').attr('font-size',12);
+function degrees(){
+ const s=step(),z=s*T.k/.36<66?2*s:s,m=old?14:6,n=l=>String(+Math.abs(l).toFixed(2)).replace('.',','),a=[],E=old?['N','S','E','W']:['É','D','K','Ny'];
+ for(let l=Math.ceil(lonAt(T.invertX(0))/z)*z;l<=lonAt(T.invertX(W));l+=z){const x=T.applyX(500+(l-145)/.36),g=l>180?l-360:l<-180?l+360:l;if(x>58&&x<W-24)a.push([x,m+11,'middle',n(g)+'°'+(g%180?' '+E[g>0?2:3]:'')])}
+ for(let l=Math.ceil(Math.max(-85,latAt(T.invertY(H)))/s)*s;l<=Math.min(85,latAt(T.invertY(0)));l+=s){const y=T.applyY(yAt(l));if(y>m+30&&y<H-m-4)a.push([m,y+4,'start',n(l)+'°'+(l?' '+E[l>0?0:1]:'')])}
+ for(const[l,t]of[[POL,old?'Arctic Circle':'Északi sarkkör'],[-POL,old?'Antarctic Circle':'Déli sarkkör']]){const y=T.applyY(yAt(l));if(y>m+30&&y<H-m-4)a.push([m+44,y-5,'start',t+' '+n(l)+'°',1])}
+ deg.selectAll('text').data(a).join('text').attr('x',d=>d[0].toFixed(1)).attr('y',d=>d[1].toFixed(1)).attr('text-anchor',d=>d[2]).attr('font-style',d=>d[4]?'italic':null).attr('fill',d=>d[4]?'var(--ink)':'var(--soft)').attr('stroke','var(--sea)').attr('stroke-width',3).text(d=>d[3])}
 const rings=[[13,'#dcc592'],[10.5,'#eddcb2'],[8.5,'#d3b880'],[6.5,'#eddcb2'],[4.5,'#c4a368']];
 function paint(){
- if(!grat)build();
+ if(!pass)build();
  mx=Math.round(W*.35);my=Math.round(H*.35);const w=W+2*mx,h=H+2*my,dpr=Math.min(devicePixelRatio||1,2,Math.sqrt(5e6/(w*h))),cw=Math.round(w*dpr),ch=Math.round(h*dpr);
  if(cv.width!=cw||cv.height!=ch){cv.width=cw;cv.height=ch;cv.style.cssText=`width:${w}px;height:${h}px;left:${-mx}px;top:${-my}px`}
  const cs=getComputedStyle(document.body),col=n=>cs.getPropertyValue(n).trim(),sea=col('--sea'),land=col('--land'),line=col('--line'),k=T.k,rel=k/(W/1000);
  const v=[(-mx-T.x)/k,(-my-T.y)/k,(W+mx-T.x)/k,(H+my-T.y)/k],vis=b=>b[0]<v[2]+14/k&&b[2]>v[0]-14/k&&b[1]<v[3]+14/k&&b[3]>v[1]-14/k;
  ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle=sea;ctx.fillRect(0,0,cw,ch);ctx.setTransform(dpr*k,0,0,dpr*k,dpr*(T.x+mx),dpr*(T.y+my));ctx.lineJoin='round';
- const st=(q,c,w)=>{ctx.strokeStyle=c;ctx.lineWidth=w/k;ctx.stroke(q)},gr=()=>{ctx.globalAlpha=old?.45:.3;st(grat,line,.6);ctx.globalAlpha=1};
+ const st=(q,c,w)=>{ctx.strokeStyle=c;ctx.lineWidth=w/k;ctx.stroke(q)};
+ /* fokhálózat és a két sarkkör, a szárazföld fölött */
+ const gr=()=>{const s=step(),q=new Path2D(),c=new Path2D(),a=lonAt(v[0]),b=lonAt(v[2]);
+  for(let l=Math.ceil(a/s)*s;l<=b;l+=s){const x=500+(l-145)/.36;q.moveTo(x,v[1]);q.lineTo(x,v[3])}
+  for(let l=Math.ceil(Math.max(-85,latAt(v[3]))/s)*s;l<=Math.min(85,latAt(v[1]));l+=s){const y=yAt(l);q.moveTo(v[0],y);q.lineTo(v[2],y)}
+  for(const l of[POL,-POL]){c.moveTo(v[0],yAt(l));c.lineTo(v[2],yAt(l))}
+  st(q,col('--gl'),.9);ctx.setLineDash([10/k,6/k]);st(c,col('--gl'),2.2);ctx.setLineDash([])};
  const lands=qs=>{if(old)for(const[w,c]of rings)for(const q of qs)st(q,c,w);ctx.fillStyle=land;for(const q of qs)ctx.fill(q);for(const q of qs)st(q,line,old?1.2:.8)};
- gr();lands(shapes.filter(s=>!(old&&s.ant)&&vis(s.b)).map(s=>rel<2.5?s.lite:s.full));
+ lands(shapes.filter(s=>!(old&&s.ant)&&vis(s.b)).map(s=>rel<2.5?s.lite:s.full));
  if(!old&&borders)st(rel<2.5?borders.lite:borders.full,line,.7);
- if(detail&&rel>7)for(const r of detail)if(vis(r.b)){const[x,y,X,Y]=r.b,e=(X-x)*.004;r.q=r.q||new Path2D(r.d);ctx.save();ctx.beginPath();ctx.rect(x+e,y+e,X-x-2*e,Y-y-2*e);ctx.clip();ctx.fillStyle=sea;ctx.fillRect(x,y,X-x,Y-y);gr();lands([r.q]);ctx.restore()}
- st(pass,'#3a2c00',6.4);st(pass,'#ffc400',4);
+ if(detail&&rel>7)for(const r of detail)if(vis(r.b)){const[x,y,X,Y]=r.b,e=(X-x)*.004;r.q=r.q||new Path2D(r.d);ctx.save();ctx.beginPath();ctx.rect(x+e,y+e,X-x-2*e,Y-y-2*e);ctx.clip();ctx.fillStyle=sea;ctx.fillRect(x,y,X-x,Y-y);lands([r.q]);ctx.restore()}
+ gr();st(pass,'#3a2c00',6.4);st(pass,'#ffc400',4);
  ctx.setLineDash([7/k,4/k]);st(after,col('--after'),2.2);ctx.setLineDash([]);st(before,col('--go'),2.4);
  if(old)rose(dpr);arrows(dpr,v,col);
  T0=T}
@@ -148,6 +165,7 @@ function render(){if(!W)return;clearTimeout(idle);const t=now();paint();cv.style
 const draw=render;
 const fr=frame.append('path').attr('fill','#f3e6c4').attr('stroke','#33210f').attr('stroke-width',1.2),fb=frame.append('path').attr('fill','#33210f');
 function edge(){
+ degrees();
  frame.style('display',old?null:'none');if(!old)return;
  const b=9,st=T.k>150?.25:T.k>20?1:T.k>6?5:10,z=1000/360*T.k;let d='';
  fr.attr('d',`M0 0H${W}V${H}H0ZM${b} ${b}V${H-b}H${W-b}V${b}Z`);

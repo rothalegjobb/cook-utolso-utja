@@ -4,6 +4,8 @@ Interaktív térkép James Cook harmadik, utolsó útjáról (1776–1780): 49 m
 
 A nyilak a haladási irányt mutatják, a sárga vonal az Északnyugati átjárót, amelyet Cook keresett (a ma ismert, Amundsen-féle útvonal).
 
+A fehér fokhálózat a nagyítással sűrűsödik; a szaggatott fehér vonal a két sarkkör (66,56°).
+
 ## Megnyitás
 
 Az oldal fájlokból tölti be az adatait, ezért webszerver kell hozzá, például GitHub Pages. Saját gépen:
