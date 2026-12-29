@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="hu"><head><meta charset="utf-8"><title>Cook utolsó útja</title>
-<meta name="claude:search" content="Interaktív, nagyítható térkép James Cook harmadik, utolsó útjáról (1776–1780), minden megállóval és közelről látható horgonyzóhelyekkel, dátumokkal és rövid leírással. Mai politikai térkép és 18. századi stílusú, korabeli helyneveket használó változat között lehet váltani. Hajóút, útvonaltérkép, felfedezések.">
+<meta name="claude:search" content="Interaktív, nagyítható térkép James Cook harmadik, utolsó útjáról (1776–1780), minden megállóval és közelről látható horgonyzóhelyekkel, dátumokkal és rövid leírással. Mai politikai térkép és 18. századi stílusú, korabeli helyneveket használó változat között lehet váltani. Nyilak jelzik a haladási irányt, sárga vonal a keresett Északnyugati átjárót. Hajóút, útvonaltérkép, felfedezések.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Overpass:wght@400;600;800&display=swap">
 <style>
@@ -41,7 +41,7 @@ header p{margin:6px 0 0;color:var(--soft)}
 </style>
 <div class="chips w" id="chips" role="group" aria-label="Ugrás területre"></div>
 <div id="card" class="w"><button id="prev" aria-label="Előző megálló">←</button><div id="info" aria-live="polite"></div><button id="next" aria-label="Következő megálló">→</button></div>
-<div class="key w"><span><svg width="34" height="8"><path d="M0 4H34" stroke="var(--go)" stroke-width="3"/></svg>Cook vezetésével</span><span><svg width="34" height="8"><path d="M0 4H34" stroke="var(--after)" stroke-width="3" stroke-dasharray="7 4"/></svg>Cook halála után</span><span><svg width="18" height="18"><circle cx="9" cy="9" r="8" fill="var(--go)"/></svg>megálló</span><span><svg width="14" height="14"><circle cx="7" cy="7" r="4" fill="var(--bg)" stroke="var(--go)" stroke-width="2"/></svg>csak elhaladt mellette</span></div>
+<div class="key w"><span><svg width="34" height="8"><path d="M0 4H34" stroke="var(--go)" stroke-width="3"/></svg>Cook vezetésével</span><span><svg width="34" height="8"><path d="M0 4H34" stroke="var(--after)" stroke-width="3" stroke-dasharray="7 4"/></svg>Cook halála után</span><span><svg width="34" height="10"><path d="M0 5H34" stroke="#3a2c00" stroke-width="6.4"/><path d="M0 5H34" stroke="#ffc400" stroke-width="4"/></svg>a keresett Északnyugati átjáró</span><span><svg width="16" height="14"><path d="M15 7L1 1L4 7L1 13Z" fill="var(--go)"/></svg>haladási irány</span><span><svg width="18" height="18"><circle cx="9" cy="9" r="8" fill="var(--go)"/></svg>megálló</span><span><svg width="14" height="14"><circle cx="7" cy="7" r="4" fill="var(--bg)" stroke="var(--go)" stroke-width="2"/></svg>csak elhaladt mellette</span></div>
 <style>
 #list{border-top:1.5px solid var(--ink);padding-block:8px 20px!important}
 #list h2{font-size:30px;line-height:1.1;margin:26px 0 8px}.old #list h2{font-weight:400}
@@ -54,7 +54,8 @@ header p{margin:6px 0 0;color:var(--soft)}
 footer{color:var(--soft);font-size:15px;padding-bottom:36px!important}footer p{max-width:70ch}footer a{color:inherit}
 </style>
 <div id="list" class="w"></div>
-<footer class="w"><p>A betűvel jelölt horgonyzóhelyek (például 26b) közelről látszanak a térképen. Helyük hozzávetőleges.</p>
+<footer class="w"><p>Cook feladata az volt, hogy a Csendes-óceán felől megtalálja az Atlanti-óceánba vezető Északnyugati átjárót. A sárga vonal az átjáró ma ismert egyik útvonala, amelyen Roald Amundsen hajózott végig először 1903 és 1906 között (ő kelet felől nyugatnak tartott). Cook a pontos helyét nem ismerhette: 1778 augusztusában az Icy Cape közelében a jég visszafordította.</p>
+<p>A betűvel jelölt horgonyzóhelyek (például 26b) közelről látszanak a térképen. Helyük hozzávetőleges.</p>
 <p>A megállók közti vonal a naplóból ismert szakaszok közelítése, nem napi pontosságú hajónyom. Néhány dátum forrásonként egy-két nappal eltér.</p>
 <p>A korhű változat a 18. század végi tengeri térképek stílusában készült új rajz, nem eredeti térkép másolata: a helynevek korabeliek, a partvonal viszont a mai felmérésből származik. Az Antarktisz hiányzik róla, mert akkor még nem ismerték.</p>
 <p>Források: <a href="https://www.captaincooksociety.com/cooks-life/overview/the-third-voyage">Captain Cook Society</a>, <a href="https://en.wikipedia.org/wiki/Third_voyage_of_James_Cook">Wikipedia</a>, <a href="https://whalesite.org/cook/1784%20-%20Cook%20-%20v1.htm">az 1784-es útleírás</a>. Partvonalak: Natural Earth.</p></footer>
@@ -72,7 +73,7 @@ const spots=[...d3.group(S,s=>s.c.join()).values()];
 const pts=S.flatMap(s=>[...(s.v||[]).map(c=>P(c)),s.p]),cut=pts.indexOf(S.find(s=>s.big).p);
 const crv=d3.line().curve(d3.curveCatmullRom.alpha(.5));
 /* [mai név, korabeli név, hossz., szél., méret, legkisebb nagyítás, óceán?] */
-const L=[['Csendes-óceán','The Great Pacific Ocean',-135,12,19,0,1],['Atlanti-óceán','Atlantic Ocean',-18,-17,14,0,1],['Indiai-óceán','Indian Ocean',78,-10,17,0,1],['Jeges-tenger','The Frozen Sea',160,74.5,13,0,1],['Bering-tenger','Sea of Kamtschatka',-178,57.5,12,3,1],['Tasman-tenger','',161,-37,12,3,1],['Dél-kínai-tenger','China Sea',114,13,12,3,1],
+const L=[['Északnyugati átjáró','The North West Passage',-132,73.6,14,0,2],['Csendes-óceán','The Great Pacific Ocean',-135,12,19,0,1],['Atlanti-óceán','Atlantic Ocean',-18,-17,14,0,1],['Indiai-óceán','Indian Ocean',78,-10,17,0,1],['Jeges-tenger','The Frozen Sea',160,74.5,13,0,1],['Bering-tenger','Sea of Kamtschatka',-178,57.5,12,3,1],['Tasman-tenger','',161,-37,12,3,1],['Dél-kínai-tenger','China Sea',114,13,12,3,1],
 ['Afrika','Africa',20,8,17,0],['Európa','Europe',22,51,14,0],['Ázsia','Asia',90,47,18,0],['Ausztrália','New Holland',134,-25,16,0],['Észak-Amerika','North America',-102,47,17,0],['Dél-Amerika','South America',-60,-8,16,0],
 ['Oroszország','Russian Empire',100,62,14,1.6],['Kína','China',104,33,14,1.6],['India','Hindoostan',79,22,13,1.6],['Japán','Japan',138.5,36.6,12,2.4],['Kanada','',-105,57,14,1.6],['Egyesült Államok','New Albion',-117,42,13,2],['Alaszka','',-153,65.5,13,2],['Új-Zéland','New Zeeland',171,-44,12,2.4],['Tasmania',"Van Diemen's Land",146.6,-42,11,4],['Indonézia','Borneo',114,0,12,2],['Fülöp-szigetek','Philippine Islands',122,13,11,2.4],['Kamcsatka','Kamtschatka',159.5,56.3,11,2.6],['Csukcsföld','Tschutski',-176,66.7,11,3],
 ['Hawaii','Sandwich Islands',-153,22.5,13,1.3],['Tonga','Friendly Islands',-177.5,-19,12,2],['Társaság-szigetek','Society Islands',-147,-15,12,2],['Cook-szigetek',"Hervey's Isles",-160.5,-21.5,11,4],['Aleut-szigetek','Fox Islands',-172,51,11,2.6],['Pápua Új-Guinea','New Guinea',143,-6,11,2.4],['Dél-Afrika','Cape of Good Hope',23,-30,11,2.4],['Anglia','England',-1.4,52.6,11,6],['Vietnám','Cochin China',107.5,14.5,11,4],['Nagy-korallzátony','New South Wales',146,-22,11,3]];
@@ -80,7 +81,7 @@ let old=location.hash=='#korhu',cur=S.find(s=>s.big),detail,dg,W=0,H=0,T=d3.zoom
 const frame=svg.append('g').attr('pointer-events','none'),top=svg.append('g'),cv=$('cv'),ctx=cv.getContext('2d');
 const now=()=>performance.now();
 /* A térképalap vászonra készül, a látható területnél nagyobb margóval. Mozgatáskor csak a kész kép csúszik (frm), a pontos rajz ritkán, illetve a mozdulat végén frissül (render). */
-let T0=null,mx=0,my=0,last=0,cost=0,raf=0,idle=0,shapes=[],borders,grat,after,before;
+let T0=null,mx=0,my=0,last=0,cost=0,raf=0,idle=0,shapes=[],borders,grat,after,before,pass,legs;
 const zoom=d3.zoom().on('zoom',e=>{T=e.transform;raf=raf||requestAnimationFrame(frm)}).on('end',()=>{clearTimeout(idle);idle=setTimeout(render,60)});
 svg.call(zoom).on('dblclick.zoom',null);
 /* két részletességű alakzat: távolra ritkított, közelre teljes */
@@ -90,11 +91,27 @@ function shape(geo){
  return{full,lite,b:[x0,y0,x1,y1]}}
 function build(){
  grat=new Path2D(path(d3.geoGraticule().step([10,10]).extent([[-180,-80],[180,80.1]])()));after=new Path2D(crv(pts.slice(cut)));before=new Path2D(crv(pts.slice(0,cut+1)));
+ const np=NW.map(c=>P(c)),stop=new Set(S.map(s=>s.p));pass=new Path2D(crv(np));
+ legs=[...cutLegs(pts.slice(0,cut+1),p=>stop.has(p),'--go'),...cutLegs(pts.slice(cut),p=>stop.has(p),'--after'),...cutLegs(np,(p,i)=>i%12==0,'nw')];
  if(!world)return;
  const all=world.objects.countries.geometries,m=topojson.merge(world,all.filter(g=>g.properties.name!='Antarctica'));
  shapes=m.coordinates.map(c=>shape({type:'Polygon',coordinates:c}));
  const ant=shape(topojson.merge(world,all.filter(g=>g.properties.name=='Antarctica')));ant.ant=1;shapes.push(ant);
  borders=shape(topojson.mesh(world,world.objects.countries,(a,b)=>a!==b))}
+/* a görbét megállótól megállóig tartó, sűrűn mintázott szakaszokra bontja a nyilakhoz */
+function cutLegs(a,end,c){
+ const cm=crv(a).match(/[MCL][^MCLZ]*/g).map(s=>s.slice(1).split(',').map(Number)),out=[];let p=cm[0],l=[[p[0],p[1],0]];
+ const close=()=>{if(l.length>1)out.push({c,l,n:l[l.length-1][2]});const e=l[l.length-1];l=[[e[0],e[1],0]]};
+ cm.slice(1).forEach((q,i)=>{const m=q.length>2?16:1;for(let k=1;k<=m;k++){const u=k/m,v=1-u,o=l[l.length-1],[x,y]=m>1?[0,1].map(j=>v**3*p[j]+3*v*v*u*q[j]+3*v*u*u*q[j+2]+u**3*q[j+4]):q;l.push([x,y,o[2]+Math.hypot(x-o[0],y-o[1])])}
+  p=q.slice(-2);if(end(a[i+1],i+1))close()});
+ close();return out}
+/* haladási irány: állandó méretű nyílhegyek, szakaszonként legalább egy, ha elfér */
+function arrows(dpr,v,col){
+ const k=T.k;ctx.lineJoin='round';
+ for(const{c,l,n}of legs){const px=n*k;if(px<30)continue;const m=Math.max(1,Math.round(px/95));let j=1;ctx.fillStyle=c=='nw'?'#ffc400':col(c);ctx.strokeStyle=c=='nw'?'#3a2c00':col('--land');ctx.lineWidth=c=='nw'?1.4:1.2;
+  for(let i=0;i<m;i++){const s=(i+.5)/m*n;while(j<l.length-1&&l[j][2]<s)j++;const a=l[j-1],b=l[j],t=(s-a[2])/(b[2]-a[2]||1),x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t;
+   if(x<v[0]||x>v[2]||y<v[1]||y>v[3])continue;
+   ctx.setTransform(dpr,0,0,dpr,dpr*(x*k+T.x+mx),dpr*(y*k+T.y+my));ctx.rotate(Math.atan2(b[1]-a[1],b[0]-a[0]));ctx.beginPath();ctx.moveTo(8,0);ctx.lineTo(-6,-6);ctx.lineTo(-3,0);ctx.lineTo(-6,6);ctx.closePath();ctx.stroke();ctx.fill()}}}
 const rings=[[13,'#dcc592'],[10.5,'#eddcb2'],[8.5,'#d3b880'],[6.5,'#eddcb2'],[4.5,'#c4a368']];
 function paint(){
  if(!grat)build();
@@ -108,8 +125,9 @@ function paint(){
  gr();lands(shapes.filter(s=>!(old&&s.ant)&&vis(s.b)).map(s=>rel<2.5?s.lite:s.full));
  if(!old&&borders)st(rel<2.5?borders.lite:borders.full,line,.7);
  if(detail&&rel>7)for(const r of detail)if(vis(r.b)){const[x,y,X,Y]=r.b,e=(X-x)*.004;r.q=r.q||new Path2D(r.d);ctx.save();ctx.beginPath();ctx.rect(x+e,y+e,X-x-2*e,Y-y-2*e);ctx.clip();ctx.fillStyle=sea;ctx.fillRect(x,y,X-x,Y-y);gr();lands([r.q]);ctx.restore()}
+ st(pass,'#3a2c00',6.4);st(pass,'#ffc400',4);
  ctx.setLineDash([7/k,4/k]);st(after,col('--after'),2.2);ctx.setLineDash([]);st(before,col('--go'),2.4);
- if(old)rose(dpr);
+ if(old)rose(dpr);arrows(dpr,v,col);
  T0=T}
 function rose(dpr){
  const[x,y]=T.apply(P([-112,-33])),R=Math.max(26,Math.min(62,W*.055)),ink='#5b3d1e';
@@ -150,7 +168,7 @@ function marks(){
  for(const o of show.filter(o=>!o.dot)){const s=o.sel?cur:o.k||o.q[0],t=old?s.o:s.m.replace(/ \(visszatérés\)/,''),z=o.sel?16:old?14.5:13,w=t.length*z*(old?.46:.55),d=o.r+4;
   if(!o.sel&&rel<(o.k?2.2:3.2)&&!s.big)continue;
   for(const[a,x,y]of[['start',o.x+d,o.y+4],['end',o.x-d,o.y+4],['middle',o.x,o.y-d-2],['middle',o.x,o.y+d+11]]){const x0=a=='start'?x:a=='end'?x-w:x-w/2,b=[x0-2,y-z,x0+w+2,y+4];if(x0<12||x0+w>W-12||hit(b))continue;used.push(b);o.l=[o.q[0].p,x-o.x,y-o.y,t,z,{a,h:old?'#eddcb2':'var(--sea)',sw:4,b:o.sel&&!old?800:old?null:600}];break}}
- for(const[m,o,lo,la,z,k,sea]of L){const t=old?o:m;if(!t||rel<k)continue;const lp=P([lo,la]),[x,y]=T.apply(lp),f=z*(small&&!k?.72:1)*(old?1.12:1),w=t.length*f*.56,b=[x-w/2,y-f,x+w/2,y+4];if(b[0]<12||b[2]>W-12||!inV(x,y)||hit(b))continue;used.push(b);txt(lp,0,0,t,Math.max(11,f),{i:sea||old,c:'var(--soft)',h:sea?'var(--sea)':'var(--land)',sw:sea?3:2})}
+ for(const[m,o,lo,la,z,k,sea]of L){const t=old?o:m;if(!t||rel<k)continue;const lp=P([lo,la]),[x,y]=T.apply(lp),f=z*(small&&!k?.72:1)*(old?1.12:1),w=t.length*f*.56,b=[x-w/2,y-f,x+w/2,y+4];if(b[0]<12||b[2]>W-12||!inV(x,y)||hit(b))continue;used.push(b);txt(lp,0,0,t,Math.max(11,f),{i:sea||old,b:sea==2&&!old?800:null,c:sea==2?'#3a2c00':'var(--soft)',h:sea==2?'#ffd54a':sea?'var(--sea)':'var(--land)',sw:sea==2?4:sea?3:2})}
  for(const o of show.sort((a,b)=>!!b.dot-!!a.dot||!!a.sel-!!b.sel)){const s=o.sel?cur:o.k||o.q[0],c=s.u?'var(--after)':'var(--go)',e=at(o.q[0].p).style('cursor','pointer').on('click',()=>pick(o.sel?o.q[(o.q.indexOf(cur)+1)%o.q.length]:s,0));
   e.append('circle').attr('r',Math.max(14,o.r)).attr('fill','transparent');
   e.append('circle').attr('r',o.r).attr('fill',o.k?c:'var(--bg)').attr('stroke',o.k?'var(--on)':c).attr('stroke-width',o.sel?2.5:o.k?1.2:2);
@@ -163,7 +181,7 @@ function info(){const s=cur,q=$('info');q.innerHTML='<b></b><i></i><p></p>';q.ch
 /* a sűrű szigetvilágoknál közelebb megy */
 const near=s=>{const d=d3.min(spots.filter(q=>!q.includes(s)&&q[0].c.join()!=s.c.join()),q=>Math.hypot(q[0].p[0]-s.p[0],q[0].p[1]-s.p[1]));return Math.max(4,Math.min(160,30/(d*W/1000)))};
 function pick(s,mv=1){cur=s;info();mv?go(...s.c,near(s)):draw()}
-const R=[['Teljes út',145,13,1],['Atlanti-óceán',0,12,2.6],['Indiai-óceán',85,-28,2.6],['Tonga',-174.8,-20.6,70],['Cook-szigetek',-160.5,-20,28],['Tahiti és környéke',-150.4,-17.1,70],['Hawaii',-157.8,20.7,36],['Alaszka és Bering-szoros',-163,62,6],['Kelet-Ázsia',128,24,3.6]];
+const R=[['Teljes út',145,13,1],['Atlanti-óceán',0,12,2.6],['Indiai-óceán',85,-28,2.6],['Északnyugati átjáró',-115,68,2.8],['Tonga',-174.8,-20.6,70],['Cook-szigetek',-160.5,-20,28],['Tahiti és környéke',-150.4,-17.1,70],['Hawaii',-157.8,20.7,36],['Alaszka és Bering-szoros',-163,62,6],['Kelet-Ázsia',128,24,3.6]];
 $('chips').innerHTML=R.map((r,i)=>`<button data-r="${i}">${r[0]}</button>`).join('');
 $('chips').onclick=e=>{const r=R[e.target.dataset.r];if(r)go(r[1],r[2],Math.min(r[3],r[3]*(W<600&&r[3]>10?.75:1)))};
 $('zin').onclick=()=>svg.transition().duration(calm?0:250).call(zoom.scaleBy,1.8);$('zout').onclick=()=>svg.transition().duration(calm?0:250).call(zoom.scaleBy,1/1.8);

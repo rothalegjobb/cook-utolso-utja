@@ -2,6 +2,8 @@
 
 Interaktív térkép James Cook harmadik, utolsó útjáról (1776–1780): 49 megálló és 7 további horgonyzóhely, mai és korhű stílusú térképpel.
 
+A nyilak a haladási irányt mutatják, a sárga vonal az Északnyugati átjárót, amelyet Cook keresett (a ma ismert, Amundsen-féle útvonal).
+
 ## Megnyitás
 
 Az oldal fájlokból tölti be az adatait, ezért webszerver kell hozzá, például GitHub Pages. Saját gépen:
