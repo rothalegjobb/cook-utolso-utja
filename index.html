@@ -21,8 +21,9 @@ header{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:end;justify-content
 h1{font-size:clamp(32px,5vw,50px);line-height:1.05;margin:0;font-weight:800}.old h1{font-weight:400}
 header p{margin:6px 0 0;color:var(--soft)}
 .sw{display:flex}.sw button:first-child{border-radius:4px 0 0 4px}.sw button:last-child{border-radius:0 4px 4px 0;border-left:0}
-#box{position:relative;background:var(--sea);border-block:1.5px solid var(--ink)}
-#map{display:block;width:100%;height:64vw;min-height:360px;max-height:700px;touch-action:none;cursor:grab}
+#box{position:relative;overflow:hidden;background:var(--sea);border-block:1.5px solid var(--ink)}
+#cv{position:absolute;transform-origin:0 0;will-change:transform;pointer-events:none}
+#map{position:relative;display:block;width:100%;height:64vw;min-height:360px;max-height:700px;touch-action:none;cursor:grab}
 #map text{font-family:var(--f);paint-order:stroke;stroke-linejoin:round;pointer-events:none}
 .zm{position:absolute;right:20px;bottom:20px;display:grid;gap:6px}.zm button{width:44px;padding:0;background:var(--bg);font-size:22px;line-height:1}
 .chips{display:flex;overflow-x:auto;gap:8px;padding-block:14px!important}.chips button{flex:none;font-size:15px;padding:4px 12px}
@@ -30,7 +31,7 @@ header p{margin:6px 0 0;color:var(--soft)}
 </style>
 <header class="w"><div><h1>Cook kapitány utolsó útja</h1><p>1776. július 12. – 1780. október 4. · <span id="cnt"></span></p></div>
 <div class="sw" role="group" aria-label="Térképváltozat"><button id="b-mai" aria-pressed="true">Mai térkép</button><button id="b-old" aria-pressed="false">Korhű térkép</button></div></header>
-<div id="box"><svg id="map" role="img" aria-label="Cook harmadik útjának útvonala a számozott megállókkal. A megállók listája a térkép alatt olvasható."></svg><div id="msg">A térkép betöltődik…</div>
+<div id="box"><canvas id="cv" aria-hidden="true"></canvas><svg id="map" role="img" aria-label="Cook harmadik útjának útvonala a számozott megállókkal. A megállók listája a térkép alatt olvasható."></svg><div id="msg">A térkép betöltődik…</div>
 <div class="zm"><button id="zin" aria-label="Nagyítás">+</button><button id="zout" aria-label="Kicsinyítés">−</button></div></div>
 <style>
 #card{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;padding-block:14px!important}
@@ -76,50 +77,71 @@ const L=[['Csendes-óceán','The Great Pacific Ocean',-135,12,19,0,1],['Atlanti-
 ['Oroszország','Russian Empire',100,62,14,1.6],['Kína','China',104,33,14,1.6],['India','Hindoostan',79,22,13,1.6],['Japán','Japan',138.5,36.6,12,2.4],['Kanada','',-105,57,14,1.6],['Egyesült Államok','New Albion',-117,42,13,2],['Alaszka','',-153,65.5,13,2],['Új-Zéland','New Zeeland',171,-44,12,2.4],['Tasmania',"Van Diemen's Land",146.6,-42,11,4],['Indonézia','Borneo',114,0,12,2],['Fülöp-szigetek','Philippine Islands',122,13,11,2.4],['Kamcsatka','Kamtschatka',159.5,56.3,11,2.6],['Csukcsföld','Tschutski',-176,66.7,11,3],
 ['Hawaii','Sandwich Islands',-153,22.5,13,1.3],['Tonga','Friendly Islands',-177.5,-19,12,2],['Társaság-szigetek','Society Islands',-147,-15,12,2],['Cook-szigetek',"Hervey's Isles",-160.5,-21.5,11,4],['Aleut-szigetek','Fox Islands',-172,51,11,2.6],['Pápua Új-Guinea','New Guinea',143,-6,11,2.4],['Dél-Afrika','Cape of Good Hope',23,-30,11,2.4],['Anglia','England',-1.4,52.6,11,6],['Vietnám','Cochin China',107.5,14.5,11,4],['Nagy-korallzátony','New South Wales',146,-22,11,3]];
 let old=location.hash=='#korhu',cur=S.find(s=>s.big),detail,dg,W=0,H=0,T=d3.zoomIdentity,world;
-const defs=svg.append('defs'),g=svg.append('g'),gg=g.append('g'),rh=svg.append('g'),top=svg.append('g'),frame=svg.append('g').attr('pointer-events','none');
-const ns=s=>s.attr('vector-effect','non-scaling-stroke').attr('fill','none');
-const zoom=d3.zoom().on('zoom',e=>{T=e.transform;draw()});
+const frame=svg.append('g').attr('pointer-events','none'),top=svg.append('g'),cv=$('cv'),ctx=cv.getContext('2d');
+const now=()=>performance.now();
+/* A térképalap vászonra készül, a látható területnél nagyobb margóval. Mozgatáskor csak a kész kép csúszik (frm), a pontos rajz ritkán, illetve a mozdulat végén frissül (render). */
+let T0=null,mx=0,my=0,last=0,cost=0,raf=0,idle=0,shapes=[],borders,grat,after,before;
+const zoom=d3.zoom().on('zoom',e=>{T=e.transform;raf=raf||requestAnimationFrame(frm)}).on('end',()=>{clearTimeout(idle);idle=setTimeout(render,60)});
 svg.call(zoom).on('dblclick.zoom',null);
-function base(){
- gg.selectAll('*').remove();if(!world)return;
- const all=topojson.feature(world,world.objects.countries).features.filter(f=>!old||f.properties.name!='Antarctica');
- const land=path(topojson.merge(world,world.objects.countries.geometries.filter(f=>!old||f.properties.name!='Antarctica')));
- ns(gg.append('path')).attr('d',path(d3.geoGraticule().step([10,10]).extent([[-180,-80],[180,80.1]])())).attr('stroke','var(--line)').attr('stroke-width',.6).attr('opacity',old?.45:.3);
- if(old)for(const[w,c]of[[13,'#dcc592'],[10.5,'#eddcb2'],[8.5,'#d3b880'],[6.5,'#eddcb2'],[4.5,'#c4a368']])ns(gg.append('path')).attr('d',land).attr('stroke',c).attr('stroke-width',w).attr('stroke-linejoin','round');
- gg.append('path').attr('d',land).attr('fill','var(--land)').attr('stroke','var(--line)').attr('stroke-width',old?1.2:.8).attr('vector-effect','non-scaling-stroke');
- if(!old)ns(gg.append('path')).attr('d',path(topojson.mesh(world,world.objects.countries,(a,b)=>a!==b))).attr('stroke','var(--line)').attr('stroke-width',.7);
- dg=gg.append('g').style('display','none');
- if(detail)detail.forEach((r,i)=>{const[x,y,X,Y]=r.b,e=(X-x)*.004;defs.select('#c'+i).remove();defs.append('clipPath').attr('id','c'+i).append('rect').attr('x',x+e).attr('y',y+e).attr('width',X-x-2*e).attr('height',Y-y-2*e);
-  const a=dg.append('g').attr('clip-path','url(#c'+i+')');a.append('rect').attr('x',x).attr('y',y).attr('width',X-x).attr('height',Y-y).attr('fill','var(--sea)');
-  if(old)for(const[w,c]of[[13,'#dcc592'],[10.5,'#eddcb2'],[8.5,'#d3b880'],[6.5,'#eddcb2'],[4.5,'#c4a368']])ns(a.append('path')).attr('d',r.d).attr('stroke',c).attr('stroke-width',w).attr('stroke-linejoin','round');
-  a.append('path').attr('d',r.d).attr('fill','var(--land)').attr('stroke','var(--line)').attr('stroke-width',old?1.2:.8).attr('vector-effect','non-scaling-stroke')});
- ns(gg.append('path')).attr('d',crv(pts.slice(cut))).attr('stroke','var(--after)').attr('stroke-width',2.2).attr('stroke-dasharray','7 4');
- ns(gg.append('path')).attr('d',crv(pts.slice(0,cut+1))).attr('stroke','var(--go)').attr('stroke-width',2.4).attr('stroke-linejoin','round');
-}
-function rose(){
- rh.selectAll('*').remove();if(!old)return;
- const[x,y]=T.apply(P([-112,-33])),R=Math.max(26,Math.min(62,W*.055)),k=[];
- for(let a=0;a<32;a++){const r=a*Math.PI/16;rh.append('path').attr('d',`M${x+R*Math.cos(r)} ${y+R*Math.sin(r)}L${x+4000*Math.cos(r)} ${y+4000*Math.sin(r)}`).attr('stroke','#5b3d1e').attr('stroke-width',.5).attr('opacity',a%4?.16:.34)}
- const s=rh.append('g').attr('transform',`translate(${x},${y})`);
- s.append('circle').attr('r',R).attr('fill','#eddcb2').attr('stroke','#5b3d1e');s.append('circle').attr('r',R*.86).attr('fill','none').attr('stroke','#5b3d1e').attr('stroke-width',.6);
- for(const[o,l]of[[22.5,.6],[45,.72],[0,1]])for(let a=o;a<360+o;a+=o==22.5?45:90){const e=s.append('g').attr('transform',`rotate(${a})`),b=R*.17;
-  e.append('path').attr('d',`M0 0L${-b} ${-b}L0 ${-R*l}Z`).attr('fill',o==0?'#a3231a':'#33210f');e.append('path').attr('d',`M0 0L${b} ${-b}L0 ${-R*l}Z`).attr('fill','#f7ecd0').attr('stroke','#33210f').attr('stroke-width',.6)}
- /* liliom észak felé */
- s.append('path').attr('d','M0 -16C5 -10 3 -5 0 0C-3 -5 -5 -10 0 -16M-2 -3C-9 -4 -10 -11 -6 -11C-4 -10 -4 -6 -2 -3M2 -3C9 -4 10 -11 6 -11C4 -10 4 -6 2 -3').attr('transform',`translate(0,${-R-3})`).attr('fill','#33210f');
-}
+/* két részletességű alakzat: távolra ritkított, közelre teljes */
+function shape(geo){
+ const full=new Path2D(),lite=new Path2D();let x=0,y=0,x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;const b=(X,Y)=>{x0=Math.min(x0,X);x1=Math.max(x1,X);y0=Math.min(y0,Y);y1=Math.max(y1,Y)};
+ d3.geoPath(P,{beginPath(){},arc(){},closePath(){full.closePath();lite.closePath()},moveTo(X,Y){full.moveTo(X,Y);lite.moveTo(X,Y);x=X;y=Y;b(X,Y)},lineTo(X,Y){full.lineTo(X,Y);b(X,Y);if(Math.abs(X-x)+Math.abs(Y-y)>.6){lite.lineTo(X,Y);x=X;y=Y}}})(geo);
+ return{full,lite,b:[x0,y0,x1,y1]}}
+function build(){
+ grat=new Path2D(path(d3.geoGraticule().step([10,10]).extent([[-180,-80],[180,80.1]])()));after=new Path2D(crv(pts.slice(cut)));before=new Path2D(crv(pts.slice(0,cut+1)));
+ if(!world)return;
+ const all=world.objects.countries.geometries,m=topojson.merge(world,all.filter(g=>g.properties.name!='Antarctica'));
+ shapes=m.coordinates.map(c=>shape({type:'Polygon',coordinates:c}));
+ const ant=shape(topojson.merge(world,all.filter(g=>g.properties.name=='Antarctica')));ant.ant=1;shapes.push(ant);
+ borders=shape(topojson.mesh(world,world.objects.countries,(a,b)=>a!==b))}
+const rings=[[13,'#dcc592'],[10.5,'#eddcb2'],[8.5,'#d3b880'],[6.5,'#eddcb2'],[4.5,'#c4a368']];
+function paint(){
+ if(!grat)build();
+ mx=Math.round(W*.35);my=Math.round(H*.35);const w=W+2*mx,h=H+2*my,dpr=Math.min(devicePixelRatio||1,2,Math.sqrt(5e6/(w*h))),cw=Math.round(w*dpr),ch=Math.round(h*dpr);
+ if(cv.width!=cw||cv.height!=ch){cv.width=cw;cv.height=ch;cv.style.cssText=`width:${w}px;height:${h}px;left:${-mx}px;top:${-my}px`}
+ const cs=getComputedStyle(document.body),col=n=>cs.getPropertyValue(n).trim(),sea=col('--sea'),land=col('--land'),line=col('--line'),k=T.k,rel=k/(W/1000);
+ const v=[(-mx-T.x)/k,(-my-T.y)/k,(W+mx-T.x)/k,(H+my-T.y)/k],vis=b=>b[0]<v[2]+14/k&&b[2]>v[0]-14/k&&b[1]<v[3]+14/k&&b[3]>v[1]-14/k;
+ ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle=sea;ctx.fillRect(0,0,cw,ch);ctx.setTransform(dpr*k,0,0,dpr*k,dpr*(T.x+mx),dpr*(T.y+my));ctx.lineJoin='round';
+ const st=(q,c,w)=>{ctx.strokeStyle=c;ctx.lineWidth=w/k;ctx.stroke(q)},gr=()=>{ctx.globalAlpha=old?.45:.3;st(grat,line,.6);ctx.globalAlpha=1};
+ const lands=qs=>{if(old)for(const[w,c]of rings)for(const q of qs)st(q,c,w);ctx.fillStyle=land;for(const q of qs)ctx.fill(q);for(const q of qs)st(q,line,old?1.2:.8)};
+ gr();lands(shapes.filter(s=>!(old&&s.ant)&&vis(s.b)).map(s=>rel<2.5?s.lite:s.full));
+ if(!old&&borders)st(rel<2.5?borders.lite:borders.full,line,.7);
+ if(detail&&rel>7)for(const r of detail)if(vis(r.b)){const[x,y,X,Y]=r.b,e=(X-x)*.004;r.q=r.q||new Path2D(r.d);ctx.save();ctx.beginPath();ctx.rect(x+e,y+e,X-x-2*e,Y-y-2*e);ctx.clip();ctx.fillStyle=sea;ctx.fillRect(x,y,X-x,Y-y);gr();lands([r.q]);ctx.restore()}
+ ctx.setLineDash([7/k,4/k]);st(after,col('--after'),2.2);ctx.setLineDash([]);st(before,col('--go'),2.4);
+ if(old)rose(dpr);
+ T0=T}
+function rose(dpr){
+ const[x,y]=T.apply(P([-112,-33])),R=Math.max(26,Math.min(62,W*.055)),ink='#5b3d1e';
+ ctx.setTransform(dpr,0,0,dpr,dpr*(x+mx),dpr*(y+my));ctx.strokeStyle=ink;ctx.lineWidth=.5;
+ for(let a=0;a<32;a++){const r=a*Math.PI/16;ctx.globalAlpha=a%4?.16:.34;ctx.beginPath();ctx.moveTo(R*Math.cos(r),R*Math.sin(r));ctx.lineTo(6000*Math.cos(r),6000*Math.sin(r));ctx.stroke()}
+ ctx.globalAlpha=1;ctx.beginPath();ctx.arc(0,0,R,0,7);ctx.fillStyle='#eddcb2';ctx.fill();ctx.lineWidth=1;ctx.stroke();ctx.beginPath();ctx.arc(0,0,R*.86,0,7);ctx.lineWidth=.6;ctx.stroke();
+ const tri=(b,l,f,s)=>{ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(b,-Math.abs(b));ctx.lineTo(0,-R*l);ctx.closePath();ctx.fillStyle=f;ctx.fill();if(s){ctx.strokeStyle='#33210f';ctx.stroke()}};
+ for(const[o,l]of[[22.5,.6],[45,.72],[0,1]])for(let a=o;a<360+o;a+=o==22.5?45:90){ctx.save();ctx.rotate(a*Math.PI/180);tri(-R*.17,l,o?'#33210f':'#a3231a');tri(R*.17,l,'#f7ecd0',1);ctx.restore()}
+ ctx.translate(0,-R-3);ctx.fillStyle='#33210f';ctx.fill(new Path2D('M0 -16C5 -10 3 -5 0 0C-3 -5 -5 -10 0 -16M-2 -3C-9 -4 -10 -11 -6 -11C-4 -10 -4 -6 -2 -3M2 -3C9 -4 10 -11 6 -11C4 -10 4 -6 2 -3'))}
+function frm(){
+ raf=0;if(!T0)return render();
+ const s=T.k/T0.k,x=s*(-mx-T0.x)+T.x,y=s*(-my-T0.y)+T.y,bare=x>0||y>0||x+s*(W+2*mx)<W||y+s*(H+2*my)<H;
+ if((bare||s>2.2||s<.6)&&now()-last>Math.max(90,cost*4))return render();
+ cv.style.transform=`translate(${x+mx}px,${y+my}px) scale(${s})`;
+ for(const e of top.node().children){const q=e.__data__;e.setAttribute('transform',`translate(${T.applyX(q[0])},${T.applyY(q[1])})`)}
+ edge()}
+function render(){if(!W)return;clearTimeout(idle);const t=now();paint();cv.style.transform='none';edge();marks();last=now();cost=last-t}
+const draw=render;
+const fr=frame.append('path').attr('fill','#f3e6c4').attr('stroke','#33210f').attr('stroke-width',1.2),fb=frame.append('path').attr('fill','#33210f');
 function edge(){
- frame.selectAll('*').remove();if(!old)return;
- const b=9,st=T.k>150?.25:T.k>20?1:T.k>6?5:10;
- frame.append('path').attr('d',`M0 0H${W}V${H}H0ZM${b} ${b}V${H-b}H${W-b}V${b}Z`).attr('fill','#f3e6c4').attr('stroke','#33210f').attr('stroke-width',1.2);
- const bar=(x,y,w,h)=>w>0&&h>0&&frame.append('rect').attr('x',x).attr('y',y).attr('width',w).attr('height',h).attr('fill','#33210f');
- for(let l=-30;l<320;l+=st*2){const a=T.applyX(P([l,0])[0]),z=a+st*1000/360*T.k,p=Math.max(b,a),q=Math.min(W-b,z);bar(p,2.5,q-p,4);bar(p,H-6.5,q-p,4)}
- for(let l=-80;l<80;l+=st*2){const a=T.applyY(P([0,l+st])[1]),z=T.applyY(P([0,l])[1]),p=Math.max(b,a),q=Math.min(H-b,z);bar(2.5,p,4,q-p);bar(W-6.5,p,4,q-p)}
-}
-function draw(){
- g.attr('transform',T);gg.selectAll('path[stroke-dasharray]').attr('stroke-dasharray','7 4');
- rose();edge();top.selectAll('*').remove();
- const rel=T.k/(W/1000);dg&&dg.style('display',rel>7?null:'none');const used=[],hit=r=>used.some(u=>r[0]<u[2]&&r[2]>u[0]&&r[1]<u[3]&&r[3]>u[1]),inV=(x,y)=>x>12&&x<W-12&&y>12&&y<H-12;
- const small=W<600,txt=(x,y,t,z,o)=>top.append('text').attr('x',x).attr('y',y).attr('font-size',z).attr('fill',o.c||'var(--ink)').attr('stroke',o.h||'var(--land)').attr('stroke-width',o.sw??3).attr('text-anchor',o.a||'middle').attr('font-style',o.i?'italic':null).attr('font-weight',o.b||null).text(t);
+ frame.style('display',old?null:'none');if(!old)return;
+ const b=9,st=T.k>150?.25:T.k>20?1:T.k>6?5:10,z=1000/360*T.k;let d='';
+ fr.attr('d',`M0 0H${W}V${H}H0ZM${b} ${b}V${H-b}H${W-b}V${b}Z`);
+ const bar=(x,y,w,h)=>{if(w>0&&h>0)d+=`M${x.toFixed(1)} ${y.toFixed(1)}h${w.toFixed(1)}v${h.toFixed(1)}h${(-w).toFixed(1)}Z`};
+ const lon=x=>(T.invertX(x)-500)*.36+145,lat=y=>P.invert([500,T.invertY(y)])[1],s=2*st;
+ for(let l=Math.floor(lon(0)/s)*s;l<lon(W);l+=s){const a=T.applyX(500+(l-145)/.36),p=Math.max(b,a),q=Math.min(W-b,a+st*z);bar(p,2.5,q-p,4);bar(p,H-6.5,q-p,4)}
+ for(let l=Math.floor(Math.max(-80,lat(H))/s)*s;l<Math.min(82,lat(0));l+=s){const a=T.applyY(P([0,l+st])[1]),e=T.applyY(P([0,l])[1]),p=Math.max(b,a),q=Math.min(H-b,e);bar(2.5,p,4,q-p);bar(W-6.5,p,4,q-p)}
+ fb.attr('d',d)}
+function marks(){
+ top.selectAll('*').remove();
+ const rel=T.k/(W/1000);const used=[],hit=r=>used.some(u=>r[0]<u[2]&&r[2]>u[0]&&r[1]<u[3]&&r[3]>u[1]),inV=(x,y)=>x>12&&x<W-12&&y>12&&y<H-12;
+ const small=W<600,at=p=>top.append('g').datum(p).attr('transform',`translate(${T.apply(p)})`),txt=(p,x,y,t,z,o)=>at(p).append('text').attr('x',x).attr('y',y).attr('font-size',z).attr('fill',o.c||'var(--ink)').attr('stroke',o.h||'var(--land)').attr('stroke-width',o.sw??3).attr('text-anchor',o.a||'middle').attr('font-style',o.i?'italic':null).attr('font-weight',o.b||null).text(t);
  /* jelölők: a kijelölt előre, aztán megállók, végül a csak látott pontok */
  const ord=[...spots].sort((a,b)=>(b.includes(cur)-a.includes(cur))||(b.some(s=>s.big)-a.some(s=>s.big))||(b.some(s=>s.n)-a.some(s=>s.n))||a[0].i-b[0].i),show=[];
  for(const q of ord){const[x,y]=T.apply(q[0].p);if(!inV(x,y))continue;const k=q.find(s=>s.t=='k')||q.find(s=>s.n),sel=q.includes(cur);if(rel<5&&!sel&&q.every(s=>s.t=='h'))continue;const r=k?(sel?13:small?9:10):4.5,box=[x-r,y-r,x+r,y+r];
@@ -127,9 +149,9 @@ function draw(){
   if(!k&&hit(box)&&!sel)continue;used.push(box);show.push({q,x,y,r,k,sel})}
  for(const o of show.filter(o=>!o.dot)){const s=o.sel?cur:o.k||o.q[0],t=old?s.o:s.m.replace(/ \(visszatérés\)/,''),z=o.sel?16:old?14.5:13,w=t.length*z*(old?.46:.55),d=o.r+4;
   if(!o.sel&&rel<(o.k?2.2:3.2)&&!s.big)continue;
-  for(const[a,x,y]of[['start',o.x+d,o.y+4],['end',o.x-d,o.y+4],['middle',o.x,o.y-d-2],['middle',o.x,o.y+d+11]]){const x0=a=='start'?x:a=='end'?x-w:x-w/2,b=[x0-2,y-z,x0+w+2,y+4];if(x0<12||x0+w>W-12||hit(b))continue;used.push(b);o.l=[x,y,t,z,{a,h:old?'#eddcb2':'var(--sea)',sw:4,b:o.sel&&!old?800:old?null:600}];break}}
- for(const[m,o,lo,la,z,k,sea]of L){const t=old?o:m;if(!t||rel<k)continue;const[x,y]=T.apply(P([lo,la])),f=z*(small&&!k?.72:1)*(old?1.12:1),w=t.length*f*.56,b=[x-w/2,y-f,x+w/2,y+4];if(b[0]<12||b[2]>W-12||!inV(x,y)||hit(b))continue;used.push(b);txt(x,y,t,Math.max(11,f),{i:sea||old,c:'var(--soft)',h:sea?'var(--sea)':'var(--land)',sw:sea?3:2})}
- for(const o of show.sort((a,b)=>!!b.dot-!!a.dot||!!a.sel-!!b.sel)){const s=o.sel?cur:o.k||o.q[0],c=s.u?'var(--after)':'var(--go)',e=top.append('g').attr('transform',`translate(${o.x},${o.y})`).style('cursor','pointer').on('click',()=>pick(o.sel?o.q[(o.q.indexOf(cur)+1)%o.q.length]:s,0));
+  for(const[a,x,y]of[['start',o.x+d,o.y+4],['end',o.x-d,o.y+4],['middle',o.x,o.y-d-2],['middle',o.x,o.y+d+11]]){const x0=a=='start'?x:a=='end'?x-w:x-w/2,b=[x0-2,y-z,x0+w+2,y+4];if(x0<12||x0+w>W-12||hit(b))continue;used.push(b);o.l=[o.q[0].p,x-o.x,y-o.y,t,z,{a,h:old?'#eddcb2':'var(--sea)',sw:4,b:o.sel&&!old?800:old?null:600}];break}}
+ for(const[m,o,lo,la,z,k,sea]of L){const t=old?o:m;if(!t||rel<k)continue;const lp=P([lo,la]),[x,y]=T.apply(lp),f=z*(small&&!k?.72:1)*(old?1.12:1),w=t.length*f*.56,b=[x-w/2,y-f,x+w/2,y+4];if(b[0]<12||b[2]>W-12||!inV(x,y)||hit(b))continue;used.push(b);txt(lp,0,0,t,Math.max(11,f),{i:sea||old,c:'var(--soft)',h:sea?'var(--sea)':'var(--land)',sw:sea?3:2})}
+ for(const o of show.sort((a,b)=>!!b.dot-!!a.dot||!!a.sel-!!b.sel)){const s=o.sel?cur:o.k||o.q[0],c=s.u?'var(--after)':'var(--go)',e=at(o.q[0].p).style('cursor','pointer').on('click',()=>pick(o.sel?o.q[(o.q.indexOf(cur)+1)%o.q.length]:s,0));
   e.append('circle').attr('r',Math.max(14,o.r)).attr('fill','transparent');
   e.append('circle').attr('r',o.r).attr('fill',o.k?c:'var(--bg)').attr('stroke',o.k?'var(--on)':c).attr('stroke-width',o.sel?2.5:o.k?1.2:2);
   if(o.k&&!o.dot)e.append('text').attr('text-anchor','middle').attr('y',o.sel?5:4).attr('font-size',(o.sel?14:11.5)*(String(o.sel&&cur.n||o.k.n).length>2?.78:1)).attr('font-weight',old?null:800).attr('fill','var(--on)').text((o.sel&&cur.n||o.k.n));
@@ -148,13 +170,14 @@ $('zin').onclick=()=>svg.transition().duration(calm?0:250).call(zoom.scaleBy,1.8
 $('prev').onclick=()=>pick(S[(cur.i+S.length-1)%S.length]);$('next').onclick=()=>pick(S[(cur.i+1)%S.length]);
 function list(){$('list').innerHTML=d3.groups(S,s=>s.y).map(([y,a])=>`<h2>${y}</h2><ol>${a.map(s=>`<li><button data-i="${s.i}" class="${s.t} ${s.u?'u':''}"><span class="n">${s.n||''}</span><span>${old?s.o:s.m}<small>${s.d}${s.n?'':' · nem állt meg'}</small></span></button></li>`).join('')}</ol>`).join('')}
 $('list').onclick=e=>{const b=e.target.closest('button');if(b){pick(S[b.dataset.i]);$('box').scrollIntoView({behavior:calm?'auto':'smooth',block:'start'})}};
-function mode(o){old=o;document.body.classList.toggle('old',o);$('b-mai').setAttribute('aria-pressed',!o);$('b-old').setAttribute('aria-pressed',o);list();info();base();if(W)draw()}
+function mode(o){old=o;document.body.classList.toggle('old',o);$('b-mai').setAttribute('aria-pressed',!o);$('b-old').setAttribute('aria-pressed',o);list();info();if(W)render()}
 $('b-mai').onclick=()=>{location.hash='mai'};$('b-old').onclick=()=>{location.hash='korhu'};
 addEventListener('hashchange',()=>mode(location.hash=='#korhu'));
 const ro=new ResizeObserver(()=>{const w=$('map').clientWidth,h=$('map').clientHeight;if(w==W&&h==H)return;W=w;H=h;const k=W/1000;zoom.extent([[0,0],[W,H]]).scaleExtent([k,k*700]).translateExtent([[0,Math.min(0,400-H/k/2)],[1000,Math.max(790,400+H/k/2)]]);go(145,13,1,0)});
 mode(old);ro.observe($('map'));
-fetch('detail.json').then(r=>r.json()).then(d=>{detail=d;if(world){base();draw()}}).catch(()=>{});
-fetch('world.json').then(r=>r.json()).then(w=>{world=w;$('msg').remove();base();draw()}).catch(()=>{$('msg').textContent='A partvonalak nem töltődtek be. Frissítsd az oldalt.'});
+fetch('detail.json').then(r=>r.json()).then(d=>{detail=d;render()}).catch(()=>{});
+fetch('world.json').then(r=>r.json()).then(w=>{world=w;$('msg').remove();build();render()}).catch(()=>{$('msg').textContent='A partvonalak nem töltődtek be. Frissítsd az oldalt.'});
+const mo=new MutationObserver(render);mo.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});matchMedia('(prefers-color-scheme:dark)').addEventListener('change',render);
 document.fonts&&document.fonts.ready.then(()=>W&&draw());
 }
 </script></body></html>
